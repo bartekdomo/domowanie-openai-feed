@@ -37,7 +37,9 @@ jobs:
           echo "::add-mask::$NAME"
           mkdir -p public
           python convert.py "$SOURCE_URL" "public/$NAME.jsonl"
-          echo "Rozmiar pliku: $(du -h "public/$NAME.jsonl" | cut -f1)"
+          # ChatGPT Business Hub (hosted URL) przyjmuje .jsonl.gz, nie zwykłe .jsonl
+          gzip -9 -k -n "public/$NAME.jsonl"
+          echo "Rozmiar pliku: $(du -h "public/$NAME.jsonl" | cut -f1), gzip: $(du -h "public/$NAME.jsonl.gz" | cut -f1)"
 
       - uses: actions/upload-pages-artifact@v3
         with:
