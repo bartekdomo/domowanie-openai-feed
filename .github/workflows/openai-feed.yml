@@ -1,0 +1,48 @@
+name: Feed OpenAI (ChatGPT)
+
+on:
+  schedule:
+    # 05:40 UTC = 06:40 czasu polskiego zimą (Sembot generuje feed ok. 05:00 PL)
+    - cron: "40 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: openai-feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Konwersja feedu Sembot -> OpenAI
+        env:
+          SOURCE_URL: ${{ vars.SEMBOT_FEED_URL }}
+        run: |
+          mkdir -p public
+          python convert.py "$SOURCE_URL" public/openai.jsonl
+          echo "Rozmiar: $(du -h public/openai.jsonl | cut -f1)"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
