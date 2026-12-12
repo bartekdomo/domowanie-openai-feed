@@ -10,6 +10,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: openai-feed
@@ -27,15 +28,27 @@ jobs:
 
       - name: Konwersja feedu Sembot -> OpenAI
         env:
-          SOURCE_URL: ${{ vars.SEMBOT_FEED_URL }}
+          SOURCE_URL: ${{ secrets.SEMBOT_FEED_URL }}
         run: |
+          SOURCE_URL="$(printf '%s' "$SOURCE_URL" | tr -d '[:space:]')"
+          if [ -z "$SOURCE_URL" ]; then echo "Brak sekretu SEMBOT_FEED_URL"; exit 1; fi
+          # Nazwa pliku wyliczana z sekretu, żeby nie było jej w kodzie ani w logach
+          NAME="feed-$(printf '%s' "$SOURCE_URL" | sha256sum | cut -c1-16)"
+          echo "::add-mask::$NAME"
           mkdir -p public
-          python convert.py "$SOURCE_URL" public/openai.jsonl
-          echo "Rozmiar: $(du -h public/openai.jsonl | cut -f1)"
+          python convert.py "$SOURCE_URL" "public/$NAME.jsonl"
+          echo "Rozmiar pliku: $(du -h "public/$NAME.jsonl" | cut -f1)"
 
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
+
+      # GitHub wyłącza harmonogram po 60 dniach bez zmian w repo — ponowne włączenie resetuje licznik
+      - name: Podtrzymanie harmonogramu
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/openai-feed.yml/enable" || true
 
   deploy:
     needs: build
